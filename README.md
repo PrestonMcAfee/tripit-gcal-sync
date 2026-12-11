@@ -4,7 +4,7 @@ A small, self-hosted Docker service that copies one or more **TripIt** calendar 
 
 ## Why
 
-Google Calendar can subscribe to TripIt's iCal feed ("Other calendars → From URL"), but Google decides when to re-fetch it, and that can take up to about a day. The old workaround was to change the URL slightly (add or drop `www.`) so Google treated it as a new feed. [GAS-ICS-Sync](https://github.com/derekantrican/GAS-ICS-Sync) fixed this properly with Google Apps Script, and served well for years.
+Google Calendar can subscribe to TripIt's iCal feed ("Other calendars → From URL"), but Google decides when to re-fetch it, and that can take up to a day. The old workaround was to change the URL slightly (add or drop `www.`) so Google treated it as a new feed. [GAS-ICS-Sync](https://github.com/derekantrican/GAS-ICS-Sync) fixed this properly with Google Apps Script, and served well for years.
 
 This project does the same job as a small self-hosted service:
 
