@@ -1,0 +1,42 @@
+# Copy to config.yaml. This file holds no secrets: feed URLs live in ./secrets/.
+
+interval_minutes: 30            # background refresh; the web button syncs immediately
+timezone: America/Los_Angeles   # used for display and for "floating" times in a feed
+keep_past_events: true          # don't delete past trips when TripIt drops them from the feed
+
+# Layout A (recommended for families): both feeds write into the main calendar of
+# a shared family Google account that everyone already sees. No extra sharing is
+# needed. The sync only touches events it created itself (each is tagged with its
+# feed id); other events on the calendar are never edited or deleted.
+#
+# Don't add a "sharing:" block with enforce: true for a calendar like this. It
+# would remove anyone you haven't listed.
+
+feeds:
+  - id: me                      # short, permanent key (a-z 0-9 _ -). Changing it re-creates all events.
+    name: My trips              # label shown in the web UI
+    ics_url_file: /run/secrets/tripit_url_me
+    calendar_id: ourfamily@gmail.com     # a Google account's email = its main calendar
+    title_prefix: "Me: "
+    color: peacock              # lavender sage grape flamingo banana tangerine peacock
+                                # graphite blueberry basil tomato (or 1-11)
+    show_as: busy               # or "free" so trips don't block availability
+
+  - id: partner
+    name: Partner's trips
+    ics_url_file: /run/secrets/tripit_url_partner
+    calendar_id: ourfamily@gmail.com
+    title_prefix: "Partner: "
+    color: flamingo
+
+# Layout B: a dedicated calendar per feed, optionally with the sync checking or
+# enforcing who can see it. Needs "Make changes and manage sharing".
+#
+#  - id: me
+#    name: My trips
+#    ics_url_file: /run/secrets/tripit_url_me
+#    calendar_id: abc123...@group.calendar.google.com
+#    sharing:
+#      readers: [partner@example.com, kid@example.com]
+#      writers: []
+#      enforce: false           # true = add missing people, fix roles, remove anyone not listed

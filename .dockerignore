@@ -1,0 +1,9 @@
+secrets
+config.yaml
+tests
+.git
+__pycache__
+.pytest_cache
+*.md
+.github
+LICENSE

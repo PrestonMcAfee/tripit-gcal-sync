@@ -1,0 +1,48 @@
+services:
+  tripit-sync:
+    build: .
+    image: tripit-gcal-sync:latest
+    container_name: tripit-sync
+    restart: unless-stopped
+    # Bound to localhost only. For access from your phone, put it behind a TLS
+    # reverse proxy or Tailscale rather than publishing it on 0.0.0.0.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      TZ: America/Los_Angeles
+      CONFIG_PATH: /app/config.yaml
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_service_account
+      UI_USERNAME: admin
+      UI_PASSWORD_FILE: /run/secrets/ui_password
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    secrets:
+      - google_service_account
+      - ui_password
+      - tripit_url_me
+      - tripit_url_partner
+    # Hardening: nothing in the container needs to write to disk or gain privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+secrets:
+  google_service_account:
+    file: ./secrets/google-service-account.json
+  ui_password:
+    file: ./secrets/ui_password
+  tripit_url_me:
+    file: ./secrets/tripit_url_me
+  tripit_url_partner:
+    file: ./secrets/tripit_url_partner
