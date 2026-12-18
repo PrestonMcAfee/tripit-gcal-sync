@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -35,6 +36,32 @@ def event_id_for(feed_id: str, uid: str) -> str:
 def body_hash(body: dict) -> str:
     blob = json.dumps(body, sort_keys=True, ensure_ascii=False) + BODY_VERSION
     return hashlib.sha256(blob.encode()).hexdigest()[:32]
+
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+class LabelError(RuntimeError):
+    pass
+
+
+def resolve_label(service, calendar_id: str, spec: str) -> str:
+    """Map a label name, "#rrggbb" color or label id to the calendar's label id."""
+    if UUID_RE.match(spec):
+        return spec
+    try:
+        cal = service.calendars().get(calendarId=calendar_id).execute(num_retries=RETRIES)
+    except HttpError as e:
+        raise LabelError(f"can't read this calendar's labels (HTTP {_status(e)}); put the label's id "
+                         f"in label: instead (find it with: python -m tripsync.labels)") from None
+    labels = (cal.get("labelProperties") or {}).get("eventLabels") or []
+    want = spec.strip().lower()
+    for lab in labels:
+        if want in ((lab.get("name") or "").strip().lower(), (lab.get("backgroundColor") or "").lower()):
+            return lab["id"]
+    have = ", ".join(f"{lab.get('name') or '(unnamed)'} {lab.get('backgroundColor', '')}".strip()
+                     for lab in labels) or "none"
+    raise LabelError(f"label {spec!r} not found on this calendar (labels it has: {have})")
 
 
 def _status(e: HttpError) -> int:
@@ -102,6 +129,8 @@ def sync_feed(service, feed: Feed, cfg: Config, *, ics_text: str | None = None,
         ics_text = fetch_ics(feed.ics_url, cfg.fetch_timeout_seconds, cfg.max_feed_bytes)
     wanted, warnings = parse_ics(ics_text, cfg.timezone, feed.show_as)
     res = SyncResult(feed_events=len(wanted), warnings=warnings)
+    label_id = resolve_label(service, feed.calendar_id, feed.label) if feed.label else None
+    lv = {"eventLabelVersion": 1} if label_id else {}
     existing = list_managed(service, feed.calendar_id, feed.id)
     events = service.events()
 
@@ -109,7 +138,9 @@ def sync_feed(service, feed: Feed, cfg: Config, *, ics_text: str | None = None,
         body = dict(pe.body)
         if feed.title_prefix:
             body["summary"] = feed.title_prefix + body["summary"]
-        if feed.color_id:
+        if label_id:
+            body["eventLabelId"] = label_id
+        elif feed.color_id:
             body["colorId"] = feed.color_id
         h = body_hash(body)
         body["extendedProperties"] = {"private": {P_SRC: feed.id, P_UID: uid, P_HASH: h}}
@@ -119,20 +150,20 @@ def sync_feed(service, feed: Feed, cfg: Config, *, ics_text: str | None = None,
                 res.unchanged += 1
                 continue
             events.update(calendarId=feed.calendar_id, eventId=cur["id"],
-                          body=body).execute(num_retries=RETRIES)
+                          body=body, **lv).execute(num_retries=RETRIES)
             res.updated += 1
             continue
         eid = event_id_for(feed.id, uid)
         try:
             events.insert(calendarId=feed.calendar_id,
-                          body={**body, "id": eid}).execute(num_retries=RETRIES)
+                          body={**body, "id": eid}, **lv).execute(num_retries=RETRIES)
             res.created += 1
         except HttpError as e:
             if _status(e) != 409:
                 raise
             # Same id existed before and was deleted; restore it in place.
             events.update(calendarId=feed.calendar_id, eventId=eid,
-                          body={**body, "status": "confirmed"}).execute(num_retries=RETRIES)
+                          body={**body, "status": "confirmed"}, **lv).execute(num_retries=RETRIES)
             res.created += 1
 
     stale = {uid: ev for uid, ev in existing.items() if uid not in wanted}
@@ -317,6 +348,8 @@ class Syncer:
                 log.warning("[%s] %s", feed.id, w)
         except FetchError as e:
             self._fail(feed, st, f"fetch failed: {e}")
+        except LabelError as e:
+            self._fail(feed, st, str(e))
         except HttpError as e:
             self._fail(feed, st, f"Google API error HTTP {_status(e)}: {e.reason}")
         except Exception as e:  # keep the worker alive no matter what

@@ -64,6 +64,7 @@ class FakeEvents:
     def __init__(self, store):
         self.s = store
         self.calls = []
+        self.kw = []
 
     def list(self, calendarId, privateExtendedProperty, showDeleted, maxResults, pageToken):
         k, v = privateExtendedProperty.split("=", 1)
@@ -72,8 +73,9 @@ class FakeEvents:
                  and e.get("extendedProperties", {}).get("private", {}).get(k) == v]
         return Req(lambda: {"items": items})
 
-    def insert(self, calendarId, body):
+    def insert(self, calendarId, body, **kw):
         def go():
+            self.kw.append(kw)
             cal = self.s.setdefault(calendarId, {})
             if body["id"] in cal:
                 raise http_error(409)
@@ -82,8 +84,9 @@ class FakeEvents:
             return body
         return Req(go)
 
-    def update(self, calendarId, eventId, body):
+    def update(self, calendarId, eventId, body, **kw):
         def go():
+            self.kw.append(kw)
             self.s[calendarId][eventId] = {**copy.deepcopy(body), "id": eventId}
             self.calls.append(("update", eventId))
             return body
@@ -125,6 +128,16 @@ class FakeService:
 
     def acl(self):
         return self._acl
+
+    labels = []
+
+    def calendars(self):
+        svc = self
+
+        class C:
+            def get(self, calendarId):
+                return Req(lambda: {"id": calendarId, "labelProperties": {"eventLabels": svc.labels}})
+        return C()
 
 
 FEED = Feed(id="me", name="Me", calendar_id="cal-me", ics_url="https://example.invalid/x.ics")
@@ -278,3 +291,44 @@ def test_audit_silent_without_permission_when_unmanaged():
                     return Req(boom)
             return A()
     assert audit_sharing(Denied(), FEED, "sa@x") is None
+
+
+RAD = "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0"
+
+
+def test_label_by_name_hex_and_id():
+    from tripsync.sync import LabelError
+    svc = FakeService()
+    svc.labels = [{"id": RAD, "name": "Radicchio", "backgroundColor": "#ad1457"}]
+    for spec in ("radicchio", "#AD1457", RAD):
+        svc.store.clear()
+        feed = Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", label=spec)
+        r = sync_feed(svc, feed, CFG, ics_text=ICS, now=NOW)
+        ev = svc.store["fam"][event_id_for("me", "flight-1@tripit.com")]
+        assert r.created == 4 and ev["eventLabelId"] == RAD and "colorId" not in ev
+        assert svc._events.kw[-1] == {"eventLabelVersion": 1}
+    # switching an existing feed from color to label rewrites its events once
+    svc.store.clear()
+    sync_feed(svc, Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", color_id="8"),
+              CFG, ics_text=ICS, now=NOW)
+    r = sync_feed(svc, Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", label="Radicchio"),
+                  CFG, ics_text=ICS, now=NOW)
+    assert r.updated == 4
+    with pytest.raises(LabelError, match="Radicchio #ad1457"):
+        sync_feed(svc, Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", label="Cobalt"),
+                  CFG, ics_text=ICS, now=NOW)
+
+
+def test_config_label_and_color_exclusive(tmp_path):
+    from tripsync.config import ConfigError, load_config
+    url = tmp_path / "u"
+    url.write_text("https://x.invalid/f.ics")
+    base = f"feeds:\n  - id: me\n    ics_url_file: {url}\n    calendar_id: c\n"
+    (tmp_path / "a.yaml").write_text(base + "    label: Radicchio\n")
+    assert load_config(tmp_path / "a.yaml").feeds[0].label == "Radicchio"
+    (tmp_path / "b.yaml").write_text(base + "    label: Radicchio\n    color: peacock\n")
+    with pytest.raises(ConfigError, match="not both"):
+        load_config(tmp_path / "b.yaml")
+    (tmp_path / "c.yaml").write_text(base + "    color: radicchio\n")
+    with pytest.raises(ConfigError, match="use label"):
+        load_config(tmp_path / "c.yaml")

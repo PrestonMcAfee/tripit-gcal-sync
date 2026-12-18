@@ -38,6 +38,7 @@ class Feed:
     sharing: Sharing | None = None
     title_prefix: str = ""
     color_id: str | None = None  # Google event colorId "1".."11"
+    label: str | None = None     # calendar label: name, "#rrggbb" or label id
 
 
 # Google Calendar's fixed event palette.
@@ -54,7 +55,8 @@ def _color(value, fid: str) -> str | None:
         return EVENT_COLORS[v]
     if v in EVENT_COLORS.values():
         return v
-    raise ConfigError(f"feed {fid!r}: color must be 1-11 or one of {', '.join(EVENT_COLORS)}")
+    raise ConfigError(f"feed {fid!r}: color must be 1-11 or one of {', '.join(EVENT_COLORS)} "
+                      f"(for other colors such as {v!r}, use label: instead)")
 
 
 @dataclass
@@ -144,7 +146,10 @@ def load_config(path: str | os.PathLike) -> Config:
             sharing=sharing,
             title_prefix=str(raw.get("title_prefix") or ""),
             color_id=_color(raw.get("color"), fid),
+            label=(str(raw["label"]).strip() or None) if raw.get("label") else None,
         ))
+        if feeds[-1].label and feeds[-1].color_id:
+            raise ConfigError(f"feed {fid!r}: set either color or label, not both")
 
     cfg = Config(
         feeds=feeds,

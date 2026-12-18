@@ -117,10 +117,27 @@ If port 8080 is already taken, change only the left-hand number in `docker-compo
 | `feeds[].calendar_id` | | Target Google calendar (`primary` is refused; use the email or the group calendar ID) |
 | `feeds[].title_prefix` | `""` | Text added before every event title, e.g. `"Me: "` |
 | `feeds[].color` | none | Event color: `lavender sage grape flamingo banana tangerine peacock graphite blueberry basil tomato` or `1`–`11` |
+| `feeds[].label` | none | Any color, via a Google Calendar *label* defined on the target calendar: its name (e.g. `Radicchio`), its hex color (`"#ad1457"`) or its id. Use instead of `color`. See below. |
 | `feeds[].show_as` | `busy` | `free` makes trip events not block availability |
 | `feeds[].sharing` | none | Layout B: `readers`, `writers`, `enforce` (see below) |
 
-Google allows only these 11 colors on individual events. Names like *Radicchio* or *Cherry blossom* are calendar-level colors and can't be set on events.
+`color` uses Google's original 11 event colors. For any other color, use `label:`.
+
+### Labels: any color, including Radicchio
+
+Since mid-2026, Google Calendar supports more event colors, and the API calls them **labels**. Each label is defined on a particular calendar, and the calendar's owner has to create it. The service account isn't the owner, so it uses labels that already exist and doesn't create them.
+
+1. Signed in as the calendar's owner, open any event on that calendar in Google Calendar on the web and give it the color you want, e.g. *Radicchio*, or a custom color from the **+** picker.
+2. List the labels the sync can see:
+   ```bash
+   docker exec tripit-sync python -m tripsync.labels
+   ```
+   This prints the labels defined on each configured calendar (name, color, id), and which labels recent events use, including the one you just colored.
+3. In `config.yaml`, put that label's name, hex color or id in the feed's `label:`, remove `color:`, and run `docker compose restart`.
+
+If the label can't be found, the feed's card on the status page says so and lists the labels the calendar has. In that case the feed's events aren't changed.
+
+As with `color`, label colors are shown to the calendar's owner and to people who can edit the calendar. People with view-only access see the color they chose for the calendar as a whole.
 
 Config changes take effect after `docker compose restart`. When a prefix or color changes, every event is updated once on the next sync.
 
@@ -211,7 +228,7 @@ The tests run against an in-memory fake of the Calendar API. They cover:
 * keeping past events, and restoring an event that was deleted earlier
 * the empty-feed guard
 * feeds that share a calendar alongside unrelated events
-* prefixes and colors
+* prefixes, colors and labels
 * the sharing check and enforcement
 * scrubbing the URL from error messages
 * web auth and CSRF

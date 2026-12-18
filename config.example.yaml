@@ -20,6 +20,8 @@ feeds:
     title_prefix: "Me: "
     color: peacock              # lavender sage grape flamingo banana tangerine peacock
                                 # graphite blueberry basil tomato (or 1-11)
+    # label: Radicchio          # instead of color: any color label on the calendar
+                                # (name, "#rrggbb" or id; see README "Labels")
     show_as: busy               # or "free" so trips don't block availability
 
   - id: partner
