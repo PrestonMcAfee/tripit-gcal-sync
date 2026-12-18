@@ -133,7 +133,12 @@ Since mid-2026, Google Calendar supports more event colors, and the API calls th
    docker exec tripit-sync python -m tripsync.labels
    ```
    This prints the labels defined on each configured calendar (name, color, id), and which labels recent events use, including the one you just colored.
-3. In `config.yaml`, put that label's name, hex color or id in the feed's `label:`, remove `color:`, and run `docker compose restart`.
+3. In `config.yaml`, set the feed's `label:` to one of the following, remove `color:`, and run `docker compose restart`:
+   * the color's name, e.g. `label: Radicchio`
+   * its hex code, in quotes so YAML doesn't treat `#` as a comment, e.g. `label: "#ad1457"`
+   * its id
+
+Google's 24 standard colors are stored as **unnamed** labels on every calendar, so the sync recognizes them by name through their hex codes: Tomato, Flamingo, Tangerine, Banana, Sage, Basil, Peacock, Blueberry, Lavender, Grape, Graphite, Radicchio, Cherry Blossom, Pumpkin, Mango, Citron, Avocado, Pistachio, Eucalyptus, Cobalt, Wisteria, Amethyst, Birch and Cocoa. A custom color you add with the **+** picker can be used by its own name, its hex code or its id.
 
 If the label can't be found, the feed's card on the status page says so and lists the labels the calendar has. In that case the feed's events aren't changed.
 

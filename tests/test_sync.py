@@ -332,3 +332,18 @@ def test_config_label_and_color_exclusive(tmp_path):
     (tmp_path / "c.yaml").write_text(base + "    color: radicchio\n")
     with pytest.raises(ConfigError, match="use label"):
         load_config(tmp_path / "c.yaml")
+
+
+def test_label_by_google_color_name_on_unnamed_labels():
+    from tripsync.sync import LabelError
+    svc = FakeService()
+    svc.labels = [{"id": RAD, "backgroundColor": "#ad1457"},
+                  {"id": "11111111-2222-4333-8444-555555555555", "backgroundColor": "#8e24aa"}]
+    for spec in ("Radicchio", "radicchio", "#ad1457"):
+        svc.store.clear()
+        sync_feed(svc, Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", label=spec),
+                  CFG, ics_text=ICS, now=NOW)
+        assert svc.store["fam"][event_id_for("me", "flight-1@tripit.com")]["eventLabelId"] == RAD
+    with pytest.raises(LabelError, match="Radicchio #ad1457"):
+        sync_feed(svc, Feed(id="me", name="Me", calendar_id="fam", ics_url="https://x", label="cocoa"),
+                  CFG, ics_text=ICS, now=NOW)

@@ -41,6 +41,19 @@ def body_hash(body: dict) -> str:
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
+# Google Calendar's 24 default event colors. Calendars carry them as unnamed labels,
+# so a name here is resolved by its hex color.
+GOOGLE_COLORS = {
+    "tomato": "#d50000", "flamingo": "#e67c73", "tangerine": "#f4511e", "banana": "#f6bf26",
+    "sage": "#33b679", "basil": "#0b8043", "peacock": "#039be5", "blueberry": "#3f51b5",
+    "lavender": "#7986cb", "grape": "#8e24aa", "graphite": "#616161", "radicchio": "#ad1457",
+    "cherry blossom": "#d81b60", "pumpkin": "#ef6c00", "mango": "#f09300", "citron": "#e4c441",
+    "avocado": "#c0ca33", "pistachio": "#7cb342", "eucalyptus": "#009688", "cobalt": "#4285f4",
+    "wisteria": "#b39ddb", "amethyst": "#9e69af", "birch": "#a79b8e", "cocoa": "#795548",
+}
+COLOR_NAMES = {v: k.title() for k, v in GOOGLE_COLORS.items()}
+
+
 class LabelError(RuntimeError):
     pass
 
@@ -56,10 +69,15 @@ def resolve_label(service, calendar_id: str, spec: str) -> str:
                          f"in label: instead (find it with: python -m tripsync.labels)") from None
     labels = (cal.get("labelProperties") or {}).get("eventLabels") or []
     want = spec.strip().lower()
-    for lab in labels:
-        if want in ((lab.get("name") or "").strip().lower(), (lab.get("backgroundColor") or "").lower()):
+    for lab in labels:  # a label's own name wins over a built-in color name
+        if want == (lab.get("name") or "").strip().lower():
             return lab["id"]
-    have = ", ".join(f"{lab.get('name') or '(unnamed)'} {lab.get('backgroundColor', '')}".strip()
+    want = GOOGLE_COLORS.get(want, want)
+    for lab in labels:
+        if want == (lab.get("backgroundColor") or "").lower():
+            return lab["id"]
+    have = ", ".join(f"{lab.get('name') or COLOR_NAMES.get((lab.get('backgroundColor') or '').lower(), '(unnamed)')} "
+                     f"{lab.get('backgroundColor', '')}".strip()
                      for lab in labels) or "none"
     raise LabelError(f"label {spec!r} not found on this calendar (labels it has: {have})")
 

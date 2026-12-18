@@ -17,6 +17,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from .config import load_config
+from .sync import COLOR_NAMES
 
 
 def main() -> int:
@@ -35,8 +36,9 @@ def main() -> int:
             labels = (cal.get("labelProperties") or {}).get("eventLabels") or []
             print(f"   Labels defined on this calendar: {len(labels)}")
             for lab in labels:
-                names[lab["id"]] = lab.get("name") or "(unnamed)"
-                print(f"     {lab.get('name') or '(unnamed)':<20} {lab.get('backgroundColor', ''):<9} {lab['id']}")
+                name = lab.get("name") or COLOR_NAMES.get((lab.get("backgroundColor") or "").lower(), "(unnamed)")
+                names[lab["id"]] = name
+                print(f"     {name:<20} {lab.get('backgroundColor', ''):<9} {lab['id']}")
         except HttpError as e:
             print(f"   Can't read labels (HTTP {e.resp.status})")
 
